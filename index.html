@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Réservation repas – Internat CMC</title>
+<meta name="claude:search" content="Site de réservation des repas (petit-déjeuner, déjeuner, dîner) pour l’internat d’une cité des métiers. Les stagiaires signent leurs repas, le restaurant (host) scanne un QR et voit en vert ou rouge qui a réservé. Version de démonstration.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#fff;--fg:#14161a;--mut:#667085;--card:#f2f4f7;--pri:#2457e6;--ok:#16a34a;--no:#dc2626;--wa:#d97706;--bd:#d9dde3;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14161a;--fg:#f2f4f7;--mut:#9aa3b2;--card:#1f232a;--pri:#6c8cff;--bd:#2d333c}}
+:root[data-theme="dark"]{--bg:#14161a;--fg:#f2f4f7;--mut:#9aa3b2;--card:#1f232a;--pri:#6c8cff;--bd:#2d333c}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#app{max-width:560px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0 2px}h2{font-size:18px;margin:16px 0 8px}.mut{color:var(--mut);font-size:14px}
+.btn{display:block;width:100%;padding:16px;margin:8px 0;border:1px solid var(--bd);border-radius:14px;background:var(--card);color:var(--fg);font:600 16px inherit;text-align:left;cursor:pointer}
+.btn.p{background:var(--pri);color:#fff;border-color:var(--pri);text-align:center}.btn.s{padding:8px 12px;display:inline-block;width:auto;margin:2px;font-size:14px;text-align:center}
+input,select{width:100%;padding:13px;margin:6px 0;border:1px solid var(--bd);border-radius:12px;background:var(--card);color:var(--fg);font:16px inherit}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}.chk{display:flex;align-items:center;gap:12px;padding:14px;margin:6px 0;background:var(--card);border-radius:12px}.chk input{width:22px;height:22px;margin:0;flex:none}
+.res{padding:28px 16px;border-radius:18px;text-align:center;color:#fff;margin:16px 0}.res b{display:block;font-size:30px}.ok{background:var(--ok)}.no{background:var(--no)}.wa{background:var(--wa)}
+.nav{display:flex;gap:6px;overflow-x:auto;margin:8px 0}.nav button{flex:none;padding:9px 13px;border-radius:20px;border:1px solid var(--bd);background:var(--card);color:var(--fg);font:14px inherit}.nav .on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;margin:5px 0;border-radius:10px;background:var(--card);border-left:6px solid var(--bd)}
+.li.ok{border-color:var(--ok);background:var(--card);color:var(--fg)}.li.no{border-color:var(--no);background:var(--card);color:var(--fg)}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:7px 6px;border-bottom:1px solid var(--bd);text-align:center}td:first-child,th:first-child{text-align:left}
+td.y{background:var(--ok);color:#fff;cursor:pointer}td.n{color:var(--mut);cursor:pointer}
+.qr{background:#fff;padding:14px;border-radius:14px;display:inline-block}.vid{width:100%;border-radius:14px;background:#000}.c{text-align:center}
+.cnt{display:flex;gap:8px;margin:8px 0}.cnt div{flex:1;text-align:center;padding:10px;border-radius:12px;color:#fff;font-weight:700}
+</style></head><body><div id="app"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const MEALS=[["pd","Petit-déjeuner"],["dej","Déjeuner"],["din","Dîner"]];
+const GROUPS=[["g1","1ʳᵉ année Garçons"],["g2","2ᵉ & 3ᵉ année Garçons"],["g3","1ʳᵉ année Filles"],["g4","2ᵉ & 3ᵉ année Filles"],["ex","Ex"]];
+const KEY="cmc_repas_v1",$=document.getElementById("app");
+const ML=Object.fromEntries(MEALS),GL=Object.fromEntries(GROUPS);
+let S,V={p:"home"},HOST=false,TICK;
+function load(force){if(S&&!force)return;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}
+ if(!S||!S.t)S={t:GROUPS.map(g=>({id:"e_"+g[0],name:"etcho",group:g[0],code:"0000",on:1})),b:{},s:{},c:{host:"1234",cut:"22:00",mode:"auto",url:""}}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+const p2=n=>String(n).padStart(2,"0"),ymd=d=>d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate());
+const fmt=s=>s.slice(6)+"/"+s.slice(4,6)+"/"+s.slice(0,4),addD=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const today=()=>ymd(new Date()),tomorrow=()=>ymd(addD(new Date(),1));
+const toIso=s=>s.slice(0,4)+"-"+s.slice(4,6)+"-"+s.slice(6),fromIso=s=>s.replace(/-/g,"");
+function isOpen(){const m=S.c.mode;if(m=="open")return 1;if(m=="closed")return 0;const d=new Date(),n=d.getHours()*60+d.getMinutes(),[a,b]=S.c.cut.split(":").map(Number);return n>=405&&n<a*60+b}
+function h(t,a,...k){const e=document.createElement(t);for(const x in a||{}){const v=a[x];if(x=="class")e.className=v;else if(x.startsWith("on"))e[x]=v;else e.setAttribute(x,v)}k.flat().forEach(c=>e.append(c instanceof Node?c:String(c==null?"":c)));return e}
+const go=(p,o)=>{V=Object.assign({p},o||{});clearInterval(TICK);render();scrollTo(0,0)};
+function checkIn(id,d,m){const t=S.t.find(x=>x.id==id);if(!t||!t.on)return"susp";const k=d+"|"+m;S.s[k]=S.s[k]||{};const pv=S.s[k][id];if(pv&&pv.ok)return"dup";const bk=(S.b[d]||{})[id],ok=bk&&bk[m]?1:0;S.s[k][id]={t:Date.now(),ok};save();return ok?"ok":"no"}
+function route(){const m=location.hash.match(/^#scan-(\d{8})-(pd|dej|din)$/);if(m&&!HOST){V={p:"scan",d:m[1],m:m[2]};}render()}
+function render(){load();$.replaceChildren();({home,grp,login,sheet,scan,res,hlogin,hscan,hlist,htr,hset})[V.p]()}
+function back(p,o){return h("button",{class:"btn s",onclick:()=>go(p,o)},"← Retour")}
+function home(){$.append(h("h1",{},"Réservation des repas"),h("div",{class:"mut"},"Internat – Cité des Métiers et des Compétences"),h("h2",{},"Stagiaires"));
+ GROUPS.forEach(g=>$.append(h("button",{class:"btn",onclick:()=>go("grp",{g:g[0]})},g[1])));
+ $.append(h("button",{class:"btn",onclick:()=>go("scan",{d:null})},"📷 Scanner le QR du restaurant"),h("button",{class:"btn s",style:"margin-top:24px",onclick:()=>go("hlogin")},"Espace Host"))}
+function grp(){const L=S.t.filter(t=>t.group==V.g&&t.on);$.append(back("home"),h("h1",{},GL[V.g]),h("div",{class:"mut"},"Choisissez votre nom"));
+ if(!L.length)$.append(h("p",{class:"mut"},"Aucun stagiaire dans cette liste."));L.forEach(t=>$.append(h("button",{class:"btn",onclick:()=>go("login",{id:t.id,next:"sheet"})},t.name)))}
+function login(){const t=S.t.find(x=>x.id==V.id),i=h("input",{type:"password",inputmode:"numeric",placeholder:"Code secret",autocomplete:"off"}),m=h("div",{class:"mut"});
+ const ok=()=>{if(!t.on){m.textContent="Compte suspendu. Voir le host.";return}if(i.value!==t.code){m.textContent="Code incorrect.";return}V.p=V.next;if(V.next=="res"){V.r=checkIn(t.id,V.d,V.m)}render()};
+ $.append(back(V.next=="res"?"scan":"grp",{g:t.group,d:V.d,m:V.m}),h("h1",{},t.name),h("div",{class:"mut"},GL[t.group]),i,h("button",{class:"btn p",onclick:ok},"Continuer"),m)}
+function sheet(){const t=S.t.find(x=>x.id==V.id),d=tomorrow(),op=isOpen(),cur=(S.b[d]||{})[t.id]||{},box={},msg=h("div",{class:"mut"}),cam=h("div",{class:"c"});
+ $.append(back("grp",{g:t.group}),h("h1",{},t.name),h("div",{class:"mut"},GL[t.group]),h("h2",{},"Repas du "+fmt(d)),h("div",{class:"mut"},op?"Réservation ouverte (fermeture à "+S.c.cut+")":"Réservation fermée pour le moment"));
+ MEALS.forEach(([k,l])=>{const c=h("input",{type:"checkbox"});c.checked=!!cur[k];c.disabled=!op;box[k]=c;$.append(h("label",{class:"chk"},c,l))});
+ if(op)$.append(h("button",{class:"btn p",onclick:()=>{load();S.b[d]=S.b[d]||{};S.b[d][t.id]={pd:+box.pd.checked,dej:+box.dej.checked,din:+box.din.checked};save();msg.textContent="✔ Signature enregistrée"}},"Signer"));
+ $.append(msg,h("h2",{},"Au restaurant"),h("button",{class:"btn",onclick:()=>startCam(cam,t.id)},"📷 Scanner le QR"),cam)}
+async function startCam(box,id){if(!("BarcodeDetector" in window)||!navigator.mediaDevices){box.textContent="Scannez le QR du restaurant avec l’appareil photo du téléphone.";return}
+ try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}}),v=h("video",{playsinline:"",autoplay:"",muted:"",class:"vid"});v.srcObject=st;box.replaceChildren(v);v.play();const bd=new BarcodeDetector({formats:["qr_code"]});
+ const tk=async()=>{if(!v.isConnected){st.getTracks().forEach(x=>x.stop());return}try{const r=await bd.detect(v),m=r[0]&&r[0].rawValue.match(/#scan-(\d{8})-(pd|dej|din)$/);if(m){st.getTracks().forEach(x=>x.stop());go("res",{id,d:m[1],m:m[2],r:checkIn(id,m[1],m[2])});return}}catch(e){}setTimeout(tk,400)};tk()}catch(e){box.textContent="Caméra indisponible. Utilisez l’appareil photo du téléphone."}}
+function scan(){if(!V.d){$.append(back("home"),h("h1",{},"Scanner le QR"),h("p",{class:"mut"},"Ouvrez l’appareil photo du téléphone et scannez le QR affiché au restaurant. Ou connectez-vous d’abord à votre nom, puis utilisez le bouton « Scanner »."));return}
+ const g=h("select",{},GROUPS.map(x=>h("option",{value:x[0]},x[1]))),n=h("select"),fill=()=>n.replaceChildren(...S.t.filter(t=>t.group==g.value&&t.on).map(t=>h("option",{value:t.id},t.name)));g.onchange=fill;fill();
+ $.append(h("h1",{},ML[V.m]),h("div",{class:"mut"},"Repas du "+fmt(V.d)),h("h2",{},"Qui êtes-vous ?"),g,n,h("button",{class:"btn p",onclick:()=>{if(n.value)go("login",{id:n.value,next:"res",d:V.d,m:V.m})}},"Continuer"))}
+function res(){const t=S.t.find(x=>x.id==V.id),M={ok:["ok","✔ Validée","Bon appétit !"],dup:["wa","Déjà passé","Ce repas a déjà été validé."],no:["no","✖ Non réservé","Pas de réservation pour ce repas."],susp:["no","Compte suspendu","Voir le host."]}[V.r];
+ $.append(h("h1",{},t.name),h("div",{class:"mut"},ML[V.m]+" – "+fmt(V.d)),h("div",{class:"res "+M[0]},h("b",{},M[1]),M[2]),h("button",{class:"btn",onclick:()=>{location.hash="";HOST=false;go("home")}},"Terminer"))}
+/* HOST */
+function hnav(a){const T=[["hscan","Scan"],["hlist","Liste"],["htr","Stagiaires"],["hset","Réglages"]];
+ return h("div",{class:"nav"},T.map(([k,l])=>h("button",{class:k==a?"on":"",onclick:()=>go(k)},l)),h("button",{onclick:()=>{HOST=false;go("home")}},"Quitter"))}
+function hlogin(){const i=h("input",{type:"password",placeholder:"Code host",autocomplete:"off"}),m=h("div",{class:"mut"});
+ $.append(back("home"),h("h1",{},"Espace Host"),i,h("button",{class:"btn p",onclick:()=>{if(i.value===S.c.host){HOST=true;go("hscan")}else m.textContent="Code incorrect."}},"Entrer"),m,h("div",{class:"mut"},"Code par défaut : 1234 (à changer dans Réglages)."))}
+function pickers(o){const d=h("input",{type:"date",value:toIso(V.d||today())}),m=h("select",{},MEALS.map(x=>h("option",{value:x[0]},x[1])));m.value=V.m||"dej";
+ d.onchange=()=>{V.d=fromIso(d.value);o()};m.onchange=()=>{V.m=m.value;o()};V.d=V.d||today();V.m=V.m||"dej";return[d,m]}
+function hscan(){if(!HOST)return go("hlogin");$.append(hnav("hscan"),h("h1",{},"Scan du restaurant"));const live=h("div"),qr=h("div",{class:"c"});
+ const draw=()=>{const url=(S.c.url||location.href.split("#")[0])+"#scan-"+V.d+"-"+V.m;qr.replaceChildren();const q=h("div",{class:"qr"});qr.append(q,h("div",{class:"mut"},ML[V.m]+" – "+fmt(V.d)),h("button",{class:"btn s",onclick:()=>{HOST=false;location.hash="scan-"+V.d+"-"+V.m;route()}},"Tester comme stagiaire"));try{new QRCode(q,{text:url,width:220,height:220,colorDark:"#000",colorLight:"#fff"})}catch(e){q.textContent="QR indisponible"}refresh()};
+ const refresh=()=>{load();const sc=S.s[V.d+"|"+V.m]||{},ids=Object.keys(sc).sort((a,b)=>sc[b].t-sc[a].t),ok=ids.filter(i=>sc[i].ok).length,bk=S.b[V.d]||{},exp=S.t.filter(t=>t.on&&bk[t.id]&&bk[t.id][V.m]).length;
+  live.replaceChildren(h("div",{class:"cnt"},h("div",{class:"ok"},"✔ "+ok),h("div",{class:"no"},"✖ "+(ids.length-ok)),h("div",{style:"background:var(--mut)"},"Attendus "+Math.max(exp-ok,0))),
+  ids.map(i=>{const t=S.t.find(x=>x.id==i)||{name:"?",group:"ex"},r=sc[i];return h("div",{class:"li "+(r.ok?"ok":"no")},h("span",{},t.name+" · "+GL[t.group]),h("span",{},r.ok?"Réservé":"Non réservé ",h("button",{class:"btn s",onclick:()=>{delete S.s[V.d+"|"+V.m][i];save();refresh()}},"Annuler")))}))};
+ $.append(...pickers(draw),qr,h("h2",{},"Passages"),live);draw();TICK=setInterval(refresh,4000)}
+function hlist(){if(!HOST)return go("hlogin");$.append(hnav("hlist"),h("h1",{},"Liste des réservations"),h("div",{class:"mut"},"Touchez une case pour ajouter ou retirer une réservation."));const box=h("div");
+ const draw=()=>{load();const bk=S.b[V.d]||{};box.replaceChildren();GROUPS.forEach(([g,l])=>{const L=S.t.filter(t=>t.group==g);if(!L.length)return;
+  const tb=h("table",{},h("tr",{},h("th",{},"Nom"),MEALS.map(m=>h("th",{},m[1].slice(0,6)+".")),h("th",{},"Vu")),);
+  L.forEach(t=>{const b=bk[t.id]||{},seen=MEALS.filter(m=>((S.s[V.d+"|"+m[0]]||{})[t.id]||{}).ok).length;
+   tb.append(h("tr",{},h("td",{},t.name+(t.on?"":" ⛔")),MEALS.map(([k])=>h("td",{class:b[k]?"y":"n",onclick:()=>{load();S.b[V.d]=S.b[V.d]||{};const x=S.b[V.d][t.id]||{pd:0,dej:0,din:0};x[k]=x[k]?0:1;S.b[V.d][t.id]=x;save();draw()}},b[k]?"✔":"–")),h("td",{},seen+"/3")))});
+  box.append(h("h2",{},l),h("div",{class:"tw"},tb))})};
+ const[d]=pickers(draw);d.onchange=()=>{V.d=fromIso(d.value);draw()};$.append(h("div",{class:"mut"},"Jour du repas :"),d,box);draw()}
+function htr(){if(!HOST)return go("hlogin");$.append(hnav("htr"),h("h1",{},"Stagiaires"));
+ const n=h("input",{placeholder:"Nom"}),c=h("input",{placeholder:"Code secret (ex. 4 chiffres)"}),g=h("select",{},GROUPS.map(x=>h("option",{value:x[0]},x[1])));
+ $.append(n,g,c,h("button",{class:"btn p",onclick:()=>{if(!n.value.trim()||!c.value.trim())return;S.t.push({id:"t"+Date.now(),name:n.value.trim(),group:g.value,code:c.value.trim(),on:1});save();go("htr")}},"Ajouter"));
+ GROUPS.forEach(([k,l])=>{const L=S.t.filter(t=>t.group==k);if(!L.length)return;$.append(h("h2",{},l));L.forEach(t=>$.append(h("div",{class:"li"},h("span",{},t.name+" · "+t.code+(t.on?"":" (suspendu)")),h("span",{},
+  h("button",{class:"btn s",onclick:()=>{t.on=t.on?0:1;save();go("htr")}},t.on?"Suspendre":"Activer"),h("button",{class:"btn s",onclick:()=>{S.t=S.t.filter(x=>x!=t);save();go("htr")}},"✕")))))})}
+function hset(){if(!HOST)return go("hlogin");$.append(hnav("hset"),h("h1",{},"Réglages"));
+ const cut=h("input",{type:"time",value:S.c.cut}),mo=h("select",{},[["auto","Automatique (6:45 → heure limite)"],["open","Toujours ouvert"],["closed","Fermé"]].map(x=>h("option",{value:x[0]},x[1]))),hc=h("input",{value:S.c.host}),u=h("input",{value:S.c.url,placeholder:"https://… (lien du site pour le QR)"}),m=h("div",{class:"mut"});mo.value=S.c.mode;
+ $.append(h("div",{class:"mut"},"Heure limite de réservation"),cut,h("div",{class:"mut"},"Réservation"),mo,h("div",{class:"mut"},"Code host"),hc,h("div",{class:"mut"},"Lien du site (optionnel)"),u,
+ h("button",{class:"btn p",onclick:()=>{S.c.cut=cut.value||"22:00";S.c.mode=mo.value;S.c.host=hc.value||"1234";S.c.url=u.value.trim();save();m.textContent="✔ Enregistré"}},"Enregistrer"),m)}
+addEventListener("hashchange",route);addEventListener("storage",()=>{if(!["hlogin","login"].includes(V.p)&&!document.activeElement.matches("input,select")){load(1);render()}});
+load();route();
+</script></body></html>
