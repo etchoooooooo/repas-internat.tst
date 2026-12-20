@@ -1,2 +1,6 @@
-self.addEventListener("install",()=>self.skipWaiting());self.addEventListener("activate",e=>e.waitUntil(self.clients.claim()));
-self.addEventListener("fetch",e=>{if(e.request.method!="GET")return;e.respondWith(fetch(e.request).then(r=>{const c=r.clone();caches.open("v1").then(x=>x.put(e.request,c));return r}).catch(()=>caches.match(e.request)))});
+self.addEventListener('install',()=>self.skipWaiting());
+self.addEventListener('activate',e=>e.waitUntil((async()=>{
+ const old=await caches.open('v1');
+ for(const r of await old.keys()) if(r.url.startsWith(self.registration.scope)) await old.delete(r);
+ await self.clients.claim();
+})()));
